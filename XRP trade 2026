@@ -1,0 +1,57 @@
+//@version=6
+strategy("XRP Mean Reversion Scalper", overlay=true, pyramiding=0, initial_capital=1000, default_qty_type=strategy.percent_of_equity, default_qty_value=10, process_orders_on_close=true)
+
+// === INPUTS ===
+bbLen = input.int(20, "Bollinger Length")
+bbMult = input.float(2.0, "Bollinger Multiplier")
+rsiLen = input.int(14, "RSI Length")
+atrLen = input.int(14, "ATR Length")
+
+// Риск-менеджмент для XRP
+slMult = input.float(1.0, "Stop Loss ATR") 
+tpMult = input.float(1.5, "Take Profit ATR")
+
+// === INDICATORS ===
+bbBasis = ta.sma(close, bbLen)
+bbDev = ta.stdev(close, bbLen) * bbMult
+bbUpper = bbBasis + bbDev
+bbLower = bbBasis - bbDev
+rsi = ta.rsi(close, rsiLen)
+atr = ta.atr(atrLen)
+
+// === SIGNALS ===
+// Лонг: Цена коснулась нижней полосы + RSI ниже 30 (перепродано)
+longSignal = low <= bbLower and rsi < 30 and close > open
+// Шорт: Цена коснулась верхней полосы + RSI выше 70 (перекуплено)
+shortSignal = high >= bbUpper and rsi > 70 and close < open
+
+// === ORDERS & RISK ===
+stopDist = atr * slMult
+tpDist = atr * tpMult
+
+var float longSL = na
+var float longTP = na
+var float shortSL = na
+var float shortTP = na
+
+if longSignal and strategy.position_size == 0
+    longSL := close - stopDist
+    longTP := bbBasis // Тейк-профит на центральной линии Боллинджера
+    strategy.entry("Long", strategy.long)
+
+if shortSignal and strategy.position_size == 0
+    shortSL := close + stopDist
+    shortTP := bbBasis // Тейк-профит на центральной линии Боллинджера
+    strategy.entry("Short", strategy.short)
+
+// === EXITS ===
+if strategy.position_size > 0
+    strategy.exit("Exit Long", "Long", stop=longSL, limit=longTP)
+
+if strategy.position_size < 0
+    strategy.exit("Exit Short", "Short", stop=shortSL, limit=shortTP)
+
+// === VISUALS ===
+plot(bbUpper, "BB Upper", color=color.new(color.red, 50))
+plot(bbBasis, "BB Basis", color=color.gray)
+plot(bbLower, "BB Lower", color=color.new(color.green, 50))
