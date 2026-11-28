@@ -1,0 +1,66 @@
+//@version=6
+strategy("JUP Pivot Breakout & Flip Scalper", overlay=true, pyramiding=0, initial_capital=1000, default_qty_type=strategy.percent_of_equity, default_qty_value=10, process_orders_on_close=true)
+
+// === INPUTS ===
+pivotLen = input.int(10, "Pivot Length (bars)", minval=3, maxval=30) // Для 1m-5m графиков 8-12 оптимально
+atrLen = input.int(14, "ATR Length")
+slMult = input.float(1.2, "Stop Loss ATR Multiplier")
+tpMult = input.float(2.0, "Take Profit ATR Multiplier")
+useFlip = input.bool(true, "Auto-Flip on Opposite Signal?")
+
+// === INDICATORS ===
+atr = ta.atr(atrLen)
+ph = ta.pivothigh(high, pivotLen, pivotLen)
+pl = ta.pivotlow(low, pivotLen, pivotLen)
+
+var float lastPH = na
+var float lastPL = na
+
+if not na(ph)
+    lastPH := ph
+if not na(pl)
+    lastPL := pl
+
+// === SIGNALS (Break of Structure) ===
+longSignal = not na(lastPH) and close > lastPH
+shortSignal = not na(lastPL) and close < lastPL
+
+// === RISK MANAGEMENT ===
+stopDist = atr * slMult
+tpDist = atr * tpMult
+
+var float longSL = na
+var float longTP = na
+var float shortSL = na
+var float shortTP = na
+
+// === ORDERS ===
+if longSignal and strategy.position_size <= 0
+    if useFlip and strategy.position_size < 0
+        strategy.close("Short", comment="Flip to Long")
+    
+    longSL := close - stopDist
+    longTP := close + tpDist
+    strategy.entry("Long", strategy.long)
+
+if shortSignal and strategy.position_size >= 0
+    if useFlip and strategy.position_size > 0
+        strategy.close("Long", comment="Flip to Short")
+        
+    shortSL := close + stopDist
+    shortTP := close - tpDist
+    strategy.entry("Short", strategy.short)
+
+// === EXITS ===
+if strategy.position_size > 0
+    strategy.exit("Exit Long", "Long", stop=longSL, limit=longTP)
+
+if strategy.position_size < 0
+    strategy.exit("Exit Short", "Short", stop=shortSL, limit=shortTP)
+
+// === VISUALS ===
+plot(not na(lastPH) ? lastPH : na, "Pivot High", color=color.new(color.red, 40), style=plot.style_linebr, linewidth=2)
+plot(not na(lastPL) ? lastPL : na, "Pivot Low", color=color.new(color.green, 40), style=plot.style_linebr, linewidth=2)
+
+plotshape(longSignal, title="LONG BoS", style=shape.triangleup, location=location.belowbar, color=color.lime, size=size.tiny)
+plotshape(shortSignal, title="SHORT BoS", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.tiny)
