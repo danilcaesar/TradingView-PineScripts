@@ -1,0 +1,66 @@
+//@version=6
+strategy("HYPE High-Frequency Scalper", overlay=true, pyramiding=0, initial_capital=1000, default_qty_type=strategy.percent_of_equity, default_qty_value=10, process_orders_on_close=true)
+
+// === INPUTS ===
+emaFastLen = input.int(9, "Fast EMA")
+emaSlowLen = input.int(21, "Slow EMA")
+rsiLen = input.int(14, "RSI Length")
+atrLen = input.int(14, "ATR Length")
+
+// Для HYPE высокая волатильность, поэтому множители ATR могут быть больше
+slMult = input.float(1.5, "Stop Loss ATR Multiplier")
+tpMult = input.float(2.0, "Take Profit ATR Multiplier")
+
+// === INDICATORS ===
+emaFast = ta.ema(close, emaFastLen)
+emaSlow = ta.ema(close, emaSlowLen)
+rsi = ta.rsi(close, rsiLen)
+atr = ta.atr(atrLen)
+
+// === SIGNALS (Упрощенные для частой торговли) ===
+// Лонг: Пересечение EMA вверх + RSI выше 50 (или выход из зоны перепроданности)
+longSignal = ta.crossover(emaFast, emaSlow) and rsi > 50
+// Шорт: Пересечение EMA вниз + RSI ниже 50 (или выход из зоны перекупленности)
+shortSignal = ta.crossunder(emaFast, emaSlow) and rsi < 50
+
+// === ORDERS & RISK ===
+// Расчет стопа и тейка на основе ATR (волатильности)
+stopDist = atr * slMult
+tpDist = atr * tpMult
+
+var float longSL = na
+var float longTP = na
+var float shortSL = na
+var float shortTP = na
+
+if longSignal and strategy.position_size == 0
+    longSL := close - stopDist
+    longTP := close + tpDist
+    strategy.entry("Long", strategy.long)
+
+if shortSignal and strategy.position_size == 0
+    shortSL := close + stopDist
+    shortTP := close - tpDist
+    strategy.entry("Short", strategy.short)
+
+// === EXITS ===
+// Умный выход: ставим стоп-лосс и тейк-профит
+if strategy.position_size > 0
+    strategy.exit("Exit Long", "Long", stop=longSL, limit=longTP)
+
+if strategy.position_size < 0
+    strategy.exit("Exit Short", "Short", stop=shortSL, limit=shortTP)
+
+// Аварийное закрытие позиций при появлении противоположного сигнала
+if shortSignal and strategy.position_size > 0
+    strategy.close("Long", comment="Reverse to Short")
+    
+if longSignal and strategy.position_size < 0
+    strategy.close("Short", comment="Reverse to Long")
+
+// === VISUALS ===
+plot(emaFast, "EMA 9", color=color.blue)
+plot(emaSlow, "EMA 21", color=color.orange)
+
+plotshape(longSignal and strategy.position_size == 0, title="LONG", style=shape.triangleup, location=location.belowbar, color=color.lime, size=size.small)
+plotshape(shortSignal and strategy.position_size == 0, title="SHORT", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)
